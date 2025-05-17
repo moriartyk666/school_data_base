@@ -85,23 +85,49 @@ EXCEPTION
 END;
 $$;
 
--- Функция для триггера update_teacher_salary
-CREATE OR REPLACE FUNCTION update_teacher_salary_func()
+
+-- Триггер 3: Обновление зарплаты учителя
+
+-- Удаляем существующие триггеры, если они есть
+DROP TRIGGER IF EXISTS set_salary_on_insert ON Teacher;
+DROP TRIGGER IF EXISTS set_salary_on_update ON Teacher;
+
+-- Удаляем старую функцию, если она существует
+DROP FUNCTION IF EXISTS set_salary_func();
+
+-- Создаём функцию для установки salary
+CREATE OR REPLACE FUNCTION set_salary_func()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    -- Проверяем, изменилась ли ставка
-    IF NEW.rate IS DISTINCT FROM OLD.rate THEN
-        -- Пересчитываем зарплату: salary = rate * 1000
+    -- Если rate не NULL, устанавливаем salary как rate * 1000
+    IF NEW.rate IS NOT NULL THEN
         NEW.salary := NEW.rate * 1000;
+    ELSE
+        NEW.salary := NULL;
     END IF;
     RETURN NEW;
 END;
 $$;
 
--- Триггер 3: Обновление зарплаты учителя
-CREATE TRIGGER update_teacher_salary
+-- Триггер для INSERT: устанавливаем salary при добавлении учителя
+CREATE TRIGGER set_salary_on_insert
+BEFORE INSERT ON Teacher
+FOR EACH ROW
+EXECUTE FUNCTION set_salary_func();
+
+-- Триггер для UPDATE: обновляем salary при любом обновлении записи
+CREATE TRIGGER set_salary_on_update
 BEFORE UPDATE ON Teacher
 FOR EACH ROW
-EXECUTE FUNCTION update_teacher_salary_func();
+EXECUTE FUNCTION set_salary_func();
+
+-- Исправляем существующие данные
+UPDATE Teacher 
+SET salary = CASE 
+    WHEN rate IS NOT NULL THEN rate * 1000 
+    ELSE NULL 
+END;
+
+
